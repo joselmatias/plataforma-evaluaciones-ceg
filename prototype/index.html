@@ -117,7 +117,7 @@
     .modal-overlay.open { display: flex; }
     .modal-box { background: var(--blanco); border-radius: var(--radio); padding: 32px; max-width: 420px; width: 92%; box-shadow: 0 8px 32px rgba(0,0,0,0.25); }
     .modal-box h3 { font-size: 18px; color: var(--azul); margin-bottom: 12px; }
-    .modal-box p  { font-size: 15px; color: var(--texto); margin-bottom: 24px; line-height: 1.5; }
+    .modal-box p  { font-size: 15px; color: var(--texto); margin-bottom: 24px; line-height: 1.5; white-space: pre-line; }
     .modal-actions { display: flex; gap: 12px; justify-content: flex-end; }
 
     /* ========================
@@ -326,6 +326,10 @@
             <label for="inp-sapellido">Segundo apellido</label>
             <input type="text" id="inp-sapellido" class="form-control" placeholder="Ej: López">
           </div>
+        </div>
+        <div class="form-group">
+          <label for="inp-institucion">Institución <span style="color:var(--rojo)">*</span></label>
+          <input type="text" id="inp-institucion" class="form-control" placeholder="Ej: Ministerio de Economía">
         </div>
         <div class="instrucciones">
           <h4>Instrucciones</h4>
@@ -865,7 +869,7 @@ function accederTest(t) {
   ses.test = t;
   document.getElementById('ac-titulo').textContent = `Evaluación ${t}`;
   document.getElementById('ac-sub').textContent    = TEST_NOMBRE[t];
-  ['inp-cedula','inp-pnombre','inp-snombre','inp-papellido','inp-sapellido'].forEach(id => {
+  ['inp-cedula','inp-pnombre','inp-snombre','inp-papellido','inp-sapellido','inp-institucion'].forEach(id => {
     document.getElementById(id).value = '';
     document.getElementById(id).classList.remove('is-error');
   });
@@ -877,27 +881,21 @@ function accederTest(t) {
 }
 
 function iniciarTest() {
-  const ced = document.getElementById('inp-cedula').value.trim();
-  const pn  = document.getElementById('inp-pnombre').value.trim();
-  const sn  = document.getElementById('inp-snombre').value.trim();
-  const pa  = document.getElementById('inp-papellido').value.trim();
-  const sa  = document.getElementById('inp-sapellido').value.trim();
+  const ced  = document.getElementById('inp-cedula').value.trim();
+  const pn   = document.getElementById('inp-pnombre').value.trim();
+  const sn   = document.getElementById('inp-snombre').value.trim();
+  const pa   = document.getElementById('inp-papellido').value.trim();
+  const sa   = document.getElementById('inp-sapellido').value.trim();
+  const inst = document.getElementById('inp-institucion').value.trim();
 
   if (!/^\d{10}$/.test(ced)) { return mostrarErr('cedula-err', 'Ingrese un número de cédula válido (10 dígitos).'); }
   if (ced === ADMIN_CED)      { return mostrarErr('acceso-err', 'La cédula de administrador no puede usarse para rendir evaluaciones.'); }
-  if (!pn)  { return mostrarErr('acceso-err', 'Ingrese su primer nombre.'); }
-  if (!pa)  { return mostrarErr('acceso-err', 'Ingrese su primer apellido.'); }
+  if (!pn)   { return mostrarErr('acceso-err', 'Ingrese su primer nombre.'); }
+  if (!pa)   { return mostrarErr('acceso-err', 'Ingrese su primer apellido.'); }
+  if (!inst) { return mostrarErr('acceso-err', 'Ingrese su institución.'); }
 
   ocultarErr('cedula-err'); ocultarErr('acceso-err');
   st = cargar();
-
-  let part = st.participantes.find(p => p.cedula === ced);
-  if (!part) {
-    const nombre = [pn, sn, pa, sa].filter(Boolean).join(' ');
-    part = { cedula: ced, nombre };
-    st.participantes.push(part);
-    guardar(st);
-  }
 
   const intentosPrev = st.resultados.filter(r => r.cedula === ced && r.test === ses.test);
   if (intentosPrev.length >= MAX_INTENTOS) {
@@ -905,12 +903,29 @@ function iniciarTest() {
     return mostrarErr('acceso-err', `Ya utilizó los ${MAX_INTENTOS} intentos permitidos. Su mejor nota fue ${mejor.toFixed(1)}/10.`);
   }
 
-  ses.intento = intentosPrev.length + 1;
-  ses.cedula = ced; ses.nombre = part.nombre;
-  ses.resps = new Array(N_PREGS).fill(null); ses.idx = 0; ses.segs = TIEMPO_SEG;
-  renderTest();
-  mostrar('view-test');
-  iniciarTimer();
+  const nombre = [pn, sn, pa, sa].filter(Boolean).join(' ');
+  abrirModal(
+    'Confirme sus datos',
+    `¿Desea iniciar la evaluación con los siguientes datos?\n\nCédula: ${ced}\nNombre: ${nombre}\nInstitución: ${inst}`,
+    () => {
+      let part = st.participantes.find(p => p.cedula === ced);
+      if (!part) {
+        part = { cedula: ced, nombre, institucion: inst };
+        st.participantes.push(part);
+      } else {
+        part.nombre = nombre;
+        part.institucion = inst;
+      }
+      guardar(st);
+
+      ses.intento = intentosPrev.length + 1;
+      ses.cedula = ced; ses.nombre = nombre; ses.institucion = inst;
+      ses.resps = new Array(N_PREGS).fill(null); ses.idx = 0; ses.segs = TIEMPO_SEG;
+      renderTest();
+      mostrar('view-test');
+      iniciarTimer();
+    }
+  );
 }
 function mostrarErr(id, txt) { const e = document.getElementById(id); e.textContent = txt; e.style.display = 'block'; }
 function ocultarErr(id) { const e = document.getElementById(id); if (e) e.style.display = 'none'; }
